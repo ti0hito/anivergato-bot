@@ -83,7 +83,11 @@ export async function checkTodayBirthdays(
 export function startBirthdayScheduler(client: Client) {
   // Roda todos os dias às 09:00 da manhã no fuso de São Paulo
   cron.schedule('0 9 * * *', async () => {
-    await checkTodayBirthdays(client, false);
+    try {
+      await checkTodayBirthdays(client, false);
+    } catch (error) {
+      console.error('🛡️ [Scheduler] Erro não tratado na rotina diária:', error);
+    }
   }, {
     timezone: 'America/Sao_Paulo'
   });

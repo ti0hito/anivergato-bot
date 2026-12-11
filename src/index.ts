@@ -6,6 +6,15 @@ import { handleInteraction } from './handlers/interactionHandler.js';
 import { startBirthdayScheduler } from './services/birthdayScheduler.js';
 import { loadPresentationConfig } from './utils/presentationLoader.js';
 
+// Blindagem global contra crashes fatais no processo Node.js
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('🛡️ [Process] Unhandled Rejection capturada:', reason);
+});
+
+process.on('uncaughtException', (error, origin) => {
+  console.error(`🛡️ [Process] Uncaught Exception (${origin}) capturada:`, error);
+});
+
 async function bootstrap() {
   console.log('🚀 [Bot] Inicializando AniverGato Bot (TypeScript)...');
 
@@ -35,21 +44,38 @@ async function bootstrap() {
     intents: [GatewayIntentBits.Guilds]
   });
 
-  client.once(Events.ClientReady, async (readyClient) => {
-    console.log(`🤖 [Discord] Logado com sucesso como: ${readyClient.user.tag}`);
-
-    // Registra os Slash Commands
-    await registerSlashCommands(token, clientId);
-
-    // Inicia o agendador de aniversários diário
-    startBirthdayScheduler(readyClient);
-
-    console.log('✨ [Bot] AniverGato Bot está 100% pronto e operacional!');
+  // Blindagem de erros do Discord Client e WebSocket shards
+  client.on(Events.Error, (error) => {
+    console.error('🛡️ [Discord Client] Erro capturado:', error);
   });
 
-  // 4. Escuta todas as interações (Slash commands, Botões dinâmicos e Modais)
+  client.on(Events.ShardError, (error, shardId) => {
+    console.error(`🛡️ [Discord Shard ${shardId}] Erro capturado:`, error);
+  });
+
+  client.once(Events.ClientReady, async (readyClient) => {
+    try {
+      console.log(`🤖 [Discord] Logado com sucesso como: ${readyClient.user.tag}`);
+
+      // Registra os Slash Commands
+      await registerSlashCommands(token, clientId);
+
+      // Inicia o agendador de aniversários diário
+      startBirthdayScheduler(readyClient);
+
+      console.log('✨ [Bot] AniverGato Bot está 100% pronto e operacional!');
+    } catch (error) {
+      console.error('🛡️ [ClientReady] Erro durante inicialização pós-login:', error);
+    }
+  });
+
+  // 4. Escuta todas as interações com isolamento de erros
   client.on(Events.InteractionCreate, async (interaction) => {
-    await handleInteraction(interaction);
+    try {
+      await handleInteraction(interaction);
+    } catch (error) {
+      console.error('🛡️ [InteractionCreate] Erro não tratado em handleInteraction:', error);
+    }
   });
 
   // 5. Login
@@ -70,4 +96,3 @@ bootstrap().catch((err) => {
   console.error('❌ Falha fatal ao iniciar o bot:', err);
   process.exit(1);
 });
-

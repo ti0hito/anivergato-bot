@@ -84,6 +84,8 @@ export async function handleInteraction(interaction: Interaction) {
       if (interaction.customId === BTN_DELETE_SELF_ID) {
         if (!interaction.guild) return;
 
+        await interaction.deferUpdate();
+
         await Birthday.findOneAndDelete({
           guildId: interaction.guild.id,
           userId: interaction.user.id
@@ -94,9 +96,8 @@ export async function handleInteraction(interaction: Interaction) {
           message: 'Seu aniversário foi excluído deste servidor. Você não receberá mais notificações comemorativas.'
         });
 
-        return interaction.update({
-          components: [successContainer],
-          flags: [MessageFlags.IsComponentsV2]
+        return await interaction.editReply({
+          components: [successContainer]
         });
       }
 
@@ -109,7 +110,7 @@ export async function handleInteraction(interaction: Interaction) {
             title: 'Acesso Restrito',
             message: 'Apenas **Administradores** podem publicar o painel.'
           });
-          return interaction.reply({
+          return await interaction.reply({
             components: [errorContainer],
             flags: [MessageFlags.IsComponentsV2, MessageFlags.Ephemeral]
           });
@@ -121,11 +122,13 @@ export async function handleInteraction(interaction: Interaction) {
             title: 'Canal inválido',
             message: 'Use este botão em um canal de texto do servidor ou utilize `/painel-aniversario`.'
           });
-          return interaction.reply({
+          return await interaction.reply({
             components: [errorContainer],
             flags: [MessageFlags.IsComponentsV2, MessageFlags.Ephemeral]
           });
         }
+
+        await interaction.deferUpdate();
 
         const existingConfig = await GuildConfig.findOne({ guildId: interaction.guild.id });
         const presentation = buildGuildPresentationPayload(existingConfig);
@@ -150,9 +153,8 @@ export async function handleInteraction(interaction: Interaction) {
           message: `O painel já personalizado para **${interaction.guild.name}** foi publicado em <#${targetChannel.id}>.`
         });
 
-        return interaction.update({
-          components: [publishedContainer],
-          flags: [MessageFlags.IsComponentsV2]
+        return await interaction.editReply({
+          components: [publishedContainer]
         });
       }
 
@@ -267,7 +269,7 @@ export async function handleInteraction(interaction: Interaction) {
           isAdmin
         });
 
-        return interaction.reply({
+        return await interaction.reply({
           components: [viewContainer],
           flags: [MessageFlags.IsComponentsV2, MessageFlags.Ephemeral]
         });
@@ -377,7 +379,7 @@ export async function handleInteraction(interaction: Interaction) {
             )
           );
 
-        return interaction.reply({
+        return await interaction.reply({
           components: [successContainer],
           flags: [MessageFlags.IsComponentsV2, MessageFlags.Ephemeral]
         });
@@ -454,12 +456,12 @@ export async function handleInteraction(interaction: Interaction) {
         });
 
         if (interaction.replied || interaction.deferred) {
-          return interaction.followUp({
+          return await interaction.followUp({
             components: [successContainer],
             flags: [MessageFlags.IsComponentsV2, MessageFlags.Ephemeral]
           }).catch(() => {});
         } else {
-          return interaction.reply({
+          return await interaction.reply({
             components: [successContainer],
             flags: [MessageFlags.IsComponentsV2, MessageFlags.Ephemeral]
           }).catch(() => {});
@@ -473,23 +475,27 @@ export async function handleInteraction(interaction: Interaction) {
 
     console.error('❌ [InteractionHandler] Erro ao processar interação:', error);
 
-    const errorContainer = createErrorContainer({
-      title: 'Erro interno ao processar sua solicitação',
-      message: error.message || 'Ocorreu uma falha inesperada.'
-    });
+    try {
+      const errorContainer = createErrorContainer({
+        title: 'Erro interno ao processar sua solicitação',
+        message: error?.message || 'Ocorreu uma falha inesperada.'
+      });
 
-    if (interaction.isRepliable()) {
-      if (interaction.replied || interaction.deferred) {
-        await interaction.followUp({
-          components: [errorContainer],
-          flags: [MessageFlags.IsComponentsV2, MessageFlags.Ephemeral]
-        }).catch(() => {});
-      } else {
-        await interaction.reply({
-          components: [errorContainer],
-          flags: [MessageFlags.IsComponentsV2, MessageFlags.Ephemeral]
-        }).catch(() => {});
+      if (interaction.isRepliable()) {
+        if (interaction.replied || interaction.deferred) {
+          await interaction.followUp({
+            components: [errorContainer],
+            flags: [MessageFlags.IsComponentsV2, MessageFlags.Ephemeral]
+          }).catch(() => {});
+        } else {
+          await interaction.reply({
+            components: [errorContainer],
+            flags: [MessageFlags.IsComponentsV2, MessageFlags.Ephemeral]
+          }).catch(() => {});
+        }
       }
+    } catch {
+      // Silencia erros secundários na resposta de erro para evitar crash
     }
   }
 }
